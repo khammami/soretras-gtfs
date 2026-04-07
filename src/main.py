@@ -52,7 +52,7 @@ def run():
 
     # Step 4: Generate map
     print("\n[4/4] Generating station map...")
-    _generate_map(infrastructure, stops_df)
+    _generate_map(stops_df)
 
     # Summary
     print("\n  Summary")
@@ -61,42 +61,22 @@ def run():
     print("\nDone!")
 
 
-def _generate_map(infrastructure, stops_df):
-    """Generate GeoJSON files and copy the map HTML to output/."""
-    # Infrastructure stops GeoJSON (all surveyed stops with real coords)
-    infra_valid = infrastructure.dropna(subset=["lat", "lon"])
-    infra_features = []
-    for _, r in infra_valid.iterrows():
-        infra_features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [float(r["lon"]), float(r["lat"])]},
-            "properties": {
-                "name": str(r.get("Nom de la station", "")),
-                "type": str(r.get("Type de la station", "")),
-                "mobilier": str(r.get("Type de mobilier", "")),
-                "commune": str(r.get("Commune", "")),
-                "delegation": str(r.get("Delegation", "")),
-                "bancs": str(r.get("Existence de bancs", "")),
-                "eclairage": str(r.get("Existence eclairage", "")),
-                "pmr": str(r.get("Existence acces PMR", "")),
-            },
-        })
-    with open(OUTPUT_DIR / "stops_infra.geojson", "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": infra_features}, f, ensure_ascii=False)
-
-    # GTFS stops GeoJSON (only stops with real GPS coordinates)
-    gtfs_features = []
+def _generate_map(stops_df):
+    """Generate GeoJSON file and copy the map HTML to output/."""
+    # Single GeoJSON from the filtered GTFS stops (real GPS coords, bbox-validated)
+    features = []
     for _, r in stops_df.iterrows():
-        gtfs_features.append({
+        features.append({
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [float(r["stop_lon"]), float(r["stop_lat"])]},
             "properties": {
                 "stop_id": str(r["stop_id"]),
                 "stop_name": str(r["stop_name"]),
+                "stop_desc": str(r.get("stop_desc", "")),
             },
         })
-    with open(OUTPUT_DIR / "stops_gtfs.geojson", "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": gtfs_features}, f, ensure_ascii=False)
+    with open(OUTPUT_DIR / "stops.geojson", "w", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "features": features}, f, ensure_ascii=False)
 
     # Copy map HTML
     map_src = Path(__file__).parent.parent / "map.html"
@@ -104,8 +84,7 @@ def _generate_map(infrastructure, stops_df):
         shutil.copy2(map_src, OUTPUT_DIR / "index.html")
 
     print(f"  Map: {OUTPUT_DIR / 'index.html'}")
-    print(f"  Infrastructure stops: {len(infra_features)}")
-    print(f"  GTFS stops: {len(gtfs_features)}")
+    print(f"  Stops on map: {len(features)}")
 
 
 if __name__ == "__main__":
