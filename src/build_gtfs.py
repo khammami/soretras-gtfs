@@ -1,6 +1,6 @@
 import pandas as pd
 
-from .config import AGENCY, FEED_INFO, ROUTE_TYPE_BUS
+from .config import AGENCY, FEED_INFO, ROUTE_TYPE_BUS, SFAX_BBOX
 
 
 def build_agency():
@@ -14,6 +14,34 @@ def build_feed_info():
 def _normalize_name(s):
     """Title case and collapse multiple spaces."""
     return " ".join(s.strip().title().split())
+
+
+def _is_in_sfax_bbox(lat, lon):
+    return (
+        SFAX_BBOX["lat_min"] <= lat <= SFAX_BBOX["lat_max"]
+        and SFAX_BBOX["lon_min"] <= lon <= SFAX_BBOX["lon_max"]
+    )
+
+
+def build_stops_from_infra(infrastructure_df):
+    """Build GTFS stops directly from infrastructure survey data (real GPS coords)."""
+    df = infrastructure_df.dropna(subset=["lat", "lon"]).copy()
+    # Filter to Sfax bbox
+    df = df[df.apply(lambda r: _is_in_sfax_bbox(r["lat"], r["lon"]), axis=1)]
+    # Keep only bus stops
+    df = df[df["Type de la station"].fillna("") == "Arret_Bus"]
+    # Drop rows with blank station name
+    df = df[df["Nom de la station"].fillna("").str.strip() != ""]
+    df = df.reset_index(drop=True)
+
+    return pd.DataFrame({
+        "stop_id": [f"INFRA_{i+1}" for i in range(len(df))],
+        "stop_name": df["Nom de la station"].apply(_normalize_name),
+        "stop_desc": df["Delegation"].fillna(""),
+        "stop_lat": df["lat"],
+        "stop_lon": df["lon"],
+        "location_type": 0,
+    })
 
 
 def build_stops(stations_with_coords):

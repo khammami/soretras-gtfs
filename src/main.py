@@ -4,72 +4,42 @@ import zipfile
 from pathlib import Path
 
 from .config import OUTPUT_DIR, REPORTS_DIR, SFAX_BBOX
-from .load_raw import load_all
-from .match_stops import match_stops, save_match_report
+from .load_raw import load_infrastructure
 from .build_gtfs import (
     build_agency,
     build_feed_info,
-    build_stops,
-    build_routes,
-    build_calendar,
-    build_trips_and_stop_times,
+    build_stops_from_infra,
 )
 
 
 def run():
     print("=" * 60)
-    print("SORETRAS GTFS Feed Generator")
+    print("SORETRAS GTFS Feed Generator (stops only)")
     print("=" * 60)
 
-    # Step 1: Load raw data
-    print("\n[1/5] Loading raw data...")
-    data = load_all()
-    print(f"  Routes: {len(data['routes'])} rows")
-    print(f"  Schedule: {len(data['schedule'])} rows")
-    print(f"  Route stops: {len(data['route_stops'])} rows")
-    print(f"  Stations: {len(data['stations'])} rows")
-    print(f"  Infrastructure: {len(data['infrastructure'])} rows")
+    # Step 1: Load infrastructure data (real GPS coordinates)
+    print("\n[1/4] Loading infrastructure data...")
+    infrastructure = load_infrastructure()
+    print(f"  Infrastructure: {len(infrastructure)} rows")
 
-    # Step 2: Match stops to GPS coordinates
-    print("\n[2/5] Matching stops to GPS coordinates...")
-    stations_with_coords, match_report = match_stops(
-        data["stations"], data["infrastructure"]
-    )
-    save_match_report(match_report)
-
-    # Step 3: Build GTFS tables
-    print("\n[3/5] Building GTFS tables...")
+    # Step 2: Build GTFS tables (stops only)
+    print("\n[2/4] Building GTFS tables...")
     agency_df = build_agency()
     feed_info_df = build_feed_info()
-    stops_df = build_stops(stations_with_coords)
-    valid_stop_ids = set(stops_df["stop_id"].astype(str))
-    routes_df = build_routes(data["routes"])
-    calendar_df = build_calendar(data["schedule"])
-    trips_df, stop_times_df = build_trips_and_stop_times(
-        data["schedule"], data["route_stops"], data["routes"],
-        valid_stop_ids=valid_stop_ids,
-    )
+    stops_df = build_stops_from_infra(infrastructure)
 
     print(f"  agency.txt: {len(agency_df)} rows")
     print(f"  stops.txt: {len(stops_df)} rows")
-    print(f"  routes.txt: {len(routes_df)} rows")
-    print(f"  calendar.txt: {len(calendar_df)} rows")
-    print(f"  trips.txt: {len(trips_df)} rows")
-    print(f"  stop_times.txt: {len(stop_times_df)} rows")
     print(f"  feed_info.txt: {len(feed_info_df)} rows")
 
-    # Step 4: Write GTFS files to zip
-    print("\n[4/5] Packaging GTFS feed...")
+    # Step 3: Write GTFS files to zip
+    print("\n[3/4] Packaging GTFS feed...")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     zip_path = OUTPUT_DIR / "soretras-gtfs.zip"
 
     gtfs_files = {
         "agency.txt": agency_df,
         "stops.txt": stops_df,
-        "routes.txt": routes_df,
-        "calendar.txt": calendar_df,
-        "trips.txt": trips_df,
-        "stop_times.txt": stop_times_df,
         "feed_info.txt": feed_info_df,
     }
 
@@ -80,16 +50,14 @@ def run():
 
     print(f"  GTFS feed written to {zip_path}")
 
-    # Step 5: Generate map
-    print("\n[5/6] Generating station map...")
-    _generate_map(data["infrastructure"], stops_df)
+    # Step 4: Generate map
+    print("\n[4/4] Generating station map...")
+    _generate_map(infrastructure, stops_df)
 
-    # Step 6: Summary
-    print("\n[6/6] Summary")
+    # Summary
+    print("\n  Summary")
     print(f"  Output: {zip_path}")
-    print(f"  Reports: {REPORTS_DIR}")
-    print("\n  To validate, run:")
-    print("    python -m src.validate --validator-path /path/to/gtfs-validator.jar")
+    print(f"  Stops published: {len(stops_df)}")
     print("\nDone!")
 
 
