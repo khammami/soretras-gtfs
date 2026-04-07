@@ -1,5 +1,7 @@
 # SORETRAS GTFS Feed
 
+![Status: Experimental](https://img.shields.io/badge/status-experimental-orange)
+
 A Python pipeline to generate a [GTFS](https://gtfs.org/) (General Transit Feed Specification) feed from raw schedule and stop data for **SORETRAS** (Société Régionale de Transport de Sfax), the regional bus transport operator serving the Sfax Governorate in Tunisia.
 
 ## Data Sources
