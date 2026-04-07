@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SORETRAS — Carte des arrêts</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; }
+        #map { width: 100%; height: 100vh; }
+        .legend {
+            background: white; padding: 10px 14px; border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3); line-height: 1.8; font-size: 13px;
+        }
+        .legend h4 { margin-bottom: 4px; font-size: 14px; }
+        .legend-item { display: flex; align-items: center; gap: 6px; }
+        .legend-dot {
+            width: 12px; height: 12px; border-radius: 50%; border: 2px solid white;
+            box-shadow: 0 0 2px rgba(0,0,0,0.4); flex-shrink: 0;
+        }
+        .info-panel {
+            position: absolute; top: 10px; right: 10px; z-index: 1000;
+            background: white; padding: 12px 16px; border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3); font-size: 13px; max-width: 280px;
+        }
+        .info-panel h3 { margin-bottom: 6px; font-size: 15px; }
+        .stat { color: #666; }
+        .stat b { color: #333; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="info-panel">
+        <h3>SORETRAS — Arrêts de bus</h3>
+        <p class="stat">Arrêts infrastructure: <b id="count-infra">—</b></p>
+        <p class="stat">Arrêts GTFS (matchés): <b id="count-gtfs">—</b></p>
+        <p class="stat">Taux de matching: <b id="match-rate">—</b></p>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script>
+        const map = L.map('map').setView([34.74, 10.76], 11);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19
+        }).addTo(map);
+
+        const colors = {
+            'Abri': '#2196F3',
+            'Poteau': '#FF9800',
+            'Batiment': '#4CAF50',
+            'Poteau_Provisoire': '#9C27B0',
+            'Autre': '#607D8B'
+        };
+
+        function makeIcon(color, size) {
+            return L.divIcon({
+                className: '',
+                html: `<div style="
+                    width:${size}px; height:${size}px; border-radius:50%;
+                    background:${color}; border:2px solid white;
+                    box-shadow:0 1px 3px rgba(0,0,0,0.4);
+                "></div>`,
+                iconSize: [size, size],
+                iconAnchor: [size/2, size/2]
+            });
+        }
+
+        const gtfsIcon = L.divIcon({
+            className: '',
+            html: `<div style="
+                width:14px; height:14px; border-radius:50%;
+                background:#E91E63; border:3px solid white;
+                box-shadow:0 1px 4px rgba(0,0,0,0.5);
+            "></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+        });
+
+        // Layer groups
+        const infraCluster = L.markerClusterGroup({ maxClusterRadius: 40, disableClusteringAtZoom: 15 });
+        const gtfsLayer = L.layerGroup();
+
+        // Load infrastructure stops
+        fetch('stops_infra.geojson')
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('count-infra').textContent = data.features.length;
+                data.features.forEach(f => {
+                    const p = f.properties;
+                    const color = colors[p.mobilier] || colors['Autre'];
+                    const marker = L.marker(
+                        [f.geometry.coordinates[1], f.geometry.coordinates[0]],
+                        { icon: makeIcon(color, 10) }
+                    );
+                    marker.bindPopup(`
+                        <b>${p.name || '(sans nom)'}</b><br>
+                        Type: ${p.type}<br>
+                        Mobilier: ${p.mobilier}<br>
+                        Commune: ${p.commune}<br>
+                        Délégation: ${p.delegation}<br>
+                        Bancs: ${p.bancs} · Éclairage: ${p.eclairage} · PMR: ${p.pmr}
+                    `);
+                    infraCluster.addLayer(marker);
+                });
+                infraCluster.addTo(map);
+            });
+
+        // Load matched GTFS stops
+        fetch('stops_gtfs_matched.geojson')
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('count-gtfs').textContent = data.features.length;
+                document.getElementById('match-rate').textContent =
+                    ((data.features.length / 224) * 100).toFixed(1) + '%';
+                data.features.forEach(f => {
+                    const p = f.properties;
+                    const marker = L.marker(
+                        [f.geometry.coordinates[1], f.geometry.coordinates[0]],
+                        { icon: gtfsIcon, zIndexOffset: 1000 }
+                    );
+                    marker.bindPopup(`
+                        <b>${p.station_fr}</b> (${p.cod_station})<br>
+                        ${p.station_ar}<br>
+                        Matché avec: ${p.matched_to}<br>
+                        Score: ${p.score.toFixed(0)}%
+                    `);
+                    gtfsLayer.addLayer(marker);
+                });
+                gtfsLayer.addTo(map);
+            });
+
+        // Layer control
+        const overlays = {
+            '🔵 Arrêts infrastructure': infraCluster,
+            '🔴 Arrêts GTFS (matchés)': gtfsLayer
+        };
+        L.control.layers(null, overlays, { collapsed: false }).addTo(map);
+
+        // Legend
+        const legend = L.control({ position: 'bottomleft' });
+        legend.onAdd = function() {
+            const div = L.DomUtil.create('div', 'legend');
+            div.innerHTML = `
+                <h4>Mobilier</h4>
+                ${Object.entries(colors).map(([k, c]) =>
+                    `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${k}</div>`
+                ).join('')}
+                <div class="legend-item" style="margin-top:6px"><div class="legend-dot" style="background:#E91E63"></div>GTFS matché</div>
+            `;
+            return div;
+        };
+        legend.addTo(map);
+    </script>
+</body>
+</html>

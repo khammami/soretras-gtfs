@@ -1,7 +1,9 @@
+import json
+import shutil
 import zipfile
 from pathlib import Path
 
-from .config import OUTPUT_DIR, REPORTS_DIR
+from .config import OUTPUT_DIR, REPORTS_DIR, SFAX_BBOX
 from .load_raw import load_all
 from .match_stops import match_stops, save_match_report
 from .build_gtfs import (
@@ -76,13 +78,68 @@ def run():
 
     print(f"  GTFS feed written to {zip_path}")
 
-    # Step 5: Summary
-    print("\n[5/5] Summary")
+    # Step 5: Generate map
+    print("\n[5/6] Generating station map...")
+    _generate_map(data["infrastructure"], match_report)
+
+    # Step 6: Summary
+    print("\n[6/6] Summary")
     print(f"  Output: {zip_path}")
     print(f"  Reports: {REPORTS_DIR}")
     print("\n  To validate, run:")
     print("    python -m src.validate --validator-path /path/to/gtfs-validator.jar")
     print("\nDone!")
+
+
+def _generate_map(infrastructure, match_report):
+    """Generate GeoJSON files and copy the map HTML to output/."""
+    # Infrastructure stops GeoJSON
+    infra_valid = infrastructure.dropna(subset=["lat", "lon"])
+    infra_features = []
+    for _, r in infra_valid.iterrows():
+        infra_features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [float(r["lon"]), float(r["lat"])]},
+            "properties": {
+                "name": str(r.get("Nom de la station", "")),
+                "type": str(r.get("Type de la station", "")),
+                "mobilier": str(r.get("Type de mobilier", "")),
+                "commune": str(r.get("Commune", "")),
+                "delegation": str(r.get("Delegation", "")),
+                "bancs": str(r.get("Existence de bancs", "")),
+                "eclairage": str(r.get("Existence eclairage", "")),
+                "pmr": str(r.get("Existence acces PMR", "")),
+            },
+        })
+    with open(OUTPUT_DIR / "stops_infra.geojson", "w", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "features": infra_features}, f, ensure_ascii=False)
+
+    # Matched GTFS stops GeoJSON
+    matched = match_report[match_report["status"] == "matched"]
+    gtfs_features = []
+    for _, r in matched.iterrows():
+        gtfs_features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [float(r["stop_lon"]), float(r["stop_lat"])]},
+            "properties": {
+                "cod_station": str(r["cod_station"]),
+                "station_fr": str(r["station_fr"]),
+                "station_ar": str(r.get("station_ar", "")),
+                "matched_to": str(r["matched_infra_name"]),
+                "score": float(r["match_score"]),
+            },
+        })
+    with open(OUTPUT_DIR / "stops_gtfs_matched.geojson", "w", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "features": gtfs_features}, f, ensure_ascii=False)
+
+    # Copy map HTML
+    map_src = Path(__file__).parent.parent / "map.html"
+    if map_src.exists():
+        shutil.copy2(map_src, OUTPUT_DIR / "index.html")
+
+    print(f"  Map: {OUTPUT_DIR / 'index.html'}")
+    print(f"  Infrastructure stops: {len(infra_features)}")
+    print(f"  Matched GTFS stops: {len(gtfs_features)}")
 
 
 if __name__ == "__main__":
