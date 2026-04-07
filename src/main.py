@@ -82,7 +82,7 @@ def run():
 
     # Step 5: Generate map
     print("\n[5/6] Generating station map...")
-    _generate_map(data["infrastructure"], match_report)
+    _generate_map(data["infrastructure"], stops_df)
 
     # Step 6: Summary
     print("\n[6/6] Summary")
@@ -93,9 +93,9 @@ def run():
     print("\nDone!")
 
 
-def _generate_map(infrastructure, match_report):
+def _generate_map(infrastructure, stops_df):
     """Generate GeoJSON files and copy the map HTML to output/."""
-    # Infrastructure stops GeoJSON
+    # Infrastructure stops GeoJSON (all surveyed stops with real coords)
     infra_valid = infrastructure.dropna(subset=["lat", "lon"])
     infra_features = []
     for _, r in infra_valid.iterrows():
@@ -116,22 +116,18 @@ def _generate_map(infrastructure, match_report):
     with open(OUTPUT_DIR / "stops_infra.geojson", "w", encoding="utf-8") as f:
         json.dump({"type": "FeatureCollection", "features": infra_features}, f, ensure_ascii=False)
 
-    # Matched GTFS stops GeoJSON
-    matched = match_report[match_report["status"] == "matched"]
+    # GTFS stops GeoJSON (only stops with real GPS coordinates)
     gtfs_features = []
-    for _, r in matched.iterrows():
+    for _, r in stops_df.iterrows():
         gtfs_features.append({
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [float(r["stop_lon"]), float(r["stop_lat"])]},
             "properties": {
-                "cod_station": str(r["cod_station"]),
-                "station_fr": str(r["station_fr"]),
-                "station_ar": str(r.get("station_ar", "")),
-                "matched_to": str(r["matched_infra_name"]),
-                "score": float(r["match_score"]),
+                "stop_id": str(r["stop_id"]),
+                "stop_name": str(r["stop_name"]),
             },
         })
-    with open(OUTPUT_DIR / "stops_gtfs_matched.geojson", "w", encoding="utf-8") as f:
+    with open(OUTPUT_DIR / "stops_gtfs.geojson", "w", encoding="utf-8") as f:
         json.dump({"type": "FeatureCollection", "features": gtfs_features}, f, ensure_ascii=False)
 
     # Copy map HTML
@@ -141,7 +137,7 @@ def _generate_map(infrastructure, match_report):
 
     print(f"  Map: {OUTPUT_DIR / 'index.html'}")
     print(f"  Infrastructure stops: {len(infra_features)}")
-    print(f"  Matched GTFS stops: {len(gtfs_features)}")
+    print(f"  GTFS stops: {len(gtfs_features)}")
 
 
 if __name__ == "__main__":

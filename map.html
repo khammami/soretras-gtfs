@@ -36,8 +36,7 @@
     <div class="info-panel">
         <h3>SORETRAS — Arrêts de bus</h3>
         <p class="stat">Arrêts infrastructure: <b id="count-infra">—</b></p>
-        <p class="stat">Arrêts GTFS (matchés): <b id="count-gtfs">—</b></p>
-        <p class="stat">Taux de matching: <b id="match-rate">—</b></p>
+        <p class="stat">Arrêts GTFS: <b id="count-gtfs">—</b></p>
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -111,13 +110,11 @@
                 infraCluster.addTo(map);
             });
 
-        // Load matched GTFS stops
-        fetch('stops_gtfs_matched.geojson')
+        // Load GTFS stops (real GPS coordinates only)
+        fetch('stops_gtfs.geojson')
             .then(r => r.json())
             .then(data => {
                 document.getElementById('count-gtfs').textContent = data.features.length;
-                document.getElementById('match-rate').textContent =
-                    ((data.features.length / 224) * 100).toFixed(1) + '%';
                 data.features.forEach(f => {
                     const p = f.properties;
                     const marker = L.marker(
@@ -125,10 +122,8 @@
                         { icon: gtfsIcon, zIndexOffset: 1000 }
                     );
                     marker.bindPopup(`
-                        <b>${p.station_fr}</b> (${p.cod_station})<br>
-                        ${p.station_ar}<br>
-                        Matché avec: ${p.matched_to}<br>
-                        Score: ${p.score.toFixed(0)}%
+                        <b>${p.stop_name}</b><br>
+                        ID: ${p.stop_id}
                     `);
                     gtfsLayer.addLayer(marker);
                 });
@@ -138,7 +133,7 @@
         // Layer control
         const overlays = {
             '🔵 Arrêts infrastructure': infraCluster,
-            '🔴 Arrêts GTFS (matchés)': gtfsLayer
+            '🔴 Arrêts GTFS': gtfsLayer
         };
         L.control.layers(null, overlays, { collapsed: false }).addTo(map);
 
@@ -151,7 +146,7 @@
                 ${Object.entries(colors).map(([k, c]) =>
                     `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${k}</div>`
                 ).join('')}
-                <div class="legend-item" style="margin-top:6px"><div class="legend-dot" style="background:#E91E63"></div>GTFS matché</div>
+                <div class="legend-item" style="margin-top:6px"><div class="legend-dot" style="background:#E91E63"></div>GTFS</div>
             `;
             return div;
         };
