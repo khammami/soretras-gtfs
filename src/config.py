@@ -45,9 +45,5 @@ SFAX_BBOX = {
     "lon_max": 11.5,
 }
 
-# Placeholder coordinates for unmatched stops (Sfax city center)
-SFAX_CENTER_LAT = 34.7406
-SFAX_CENTER_LON = 10.7603
-
 # Fuzzy matching threshold (0-100)
 MATCH_THRESHOLD = 80

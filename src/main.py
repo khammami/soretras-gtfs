@@ -42,10 +42,12 @@ def run():
     agency_df = build_agency()
     feed_info_df = build_feed_info()
     stops_df = build_stops(stations_with_coords)
+    valid_stop_ids = set(stops_df["stop_id"].astype(str))
     routes_df = build_routes(data["routes"])
     calendar_df = build_calendar(data["schedule"])
     trips_df, stop_times_df = build_trips_and_stop_times(
-        data["schedule"], data["route_stops"], data["routes"]
+        data["schedule"], data["route_stops"], data["routes"],
+        valid_stop_ids=valid_stop_ids,
     )
 
     print(f"  agency.txt: {len(agency_df)} rows")

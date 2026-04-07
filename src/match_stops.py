@@ -3,7 +3,7 @@ import unicodedata
 import pandas as pd
 from rapidfuzz import fuzz, process
 
-from .config import MATCH_THRESHOLD, SFAX_BBOX, SFAX_CENTER_LAT, SFAX_CENTER_LON, REPORTS_DIR
+from .config import MATCH_THRESHOLD, SFAX_BBOX, REPORTS_DIR
 
 
 def _normalize(name):
@@ -58,8 +58,8 @@ def match_stops(stations_df, infrastructure_df):
 
         match_name = ""
         match_score = 0
-        lat = SFAX_CENTER_LAT
-        lon = SFAX_CENTER_LON
+        lat = None
+        lon = None
         status = "unmatched"
 
         if norm_station and norm_infra_keys:
@@ -104,11 +104,9 @@ def match_stops(stations_df, infrastructure_df):
 
     report_df = pd.DataFrame(results)
 
-    # Merge coords back to stations
+    # Merge coords back to stations (unmatched stops keep NaN)
     coords = report_df[["cod_station", "stop_lat", "stop_lon"]].copy()
     stations_with_coords = stations_df.merge(coords, on="cod_station", how="left")
-    stations_with_coords["stop_lat"] = stations_with_coords["stop_lat"].fillna(SFAX_CENTER_LAT)
-    stations_with_coords["stop_lon"] = stations_with_coords["stop_lon"].fillna(SFAX_CENTER_LON)
 
     return stations_with_coords, report_df
 

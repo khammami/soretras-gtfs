@@ -25,8 +25,9 @@ def build_stops(stations_with_coords):
         "stop_lon": stations_with_coords["stop_lon"],
         "location_type": 0,
     })
-    # Drop rows with empty stop_id
+    # Drop rows with empty stop_id or missing coordinates
     df = df[df["stop_id"].astype(str).str.strip() != ""]
+    df = df.dropna(subset=["stop_lat", "stop_lon"])
     return df
 
 
@@ -88,7 +89,7 @@ def _seconds_to_gtfs_time(s):
     return f"{h:02d}:{m:02d}:{sec:02d}"
 
 
-def build_trips_and_stop_times(schedule_df, route_stops_df, routes_df):
+def build_trips_and_stop_times(schedule_df, route_stops_df, routes_df, valid_stop_ids=None):
     # Build route headsign lookup
     headsign_lookup = dict(
         zip(routes_df["denumli"], routes_df["denomli_fr"].fillna("").apply(_normalize_name))
@@ -194,4 +195,17 @@ def build_trips_and_stop_times(schedule_df, route_stops_df, routes_df):
 
     trips_df = pd.DataFrame(trips_rows)
     stop_times_df = pd.DataFrame(stop_times_rows)
+
+    # Filter to only stops with real GPS coordinates
+    if valid_stop_ids is not None and not stop_times_df.empty:
+        stop_times_df = stop_times_df[stop_times_df["stop_id"].isin(valid_stop_ids)]
+        # Re-sequence stops within each trip (must be contiguous from 1)
+        stop_times_df = stop_times_df.copy()
+        stop_times_df["stop_sequence"] = stop_times_df.groupby("trip_id").cumcount() + 1
+        # Drop trips with fewer than 2 stops (GTFS requirement)
+        valid_trips = stop_times_df.groupby("trip_id").size()
+        valid_trips = valid_trips[valid_trips >= 2].index
+        stop_times_df = stop_times_df[stop_times_df["trip_id"].isin(valid_trips)]
+        trips_df = trips_df[trips_df["trip_id"].isin(valid_trips)]
+
     return trips_df, stop_times_df
