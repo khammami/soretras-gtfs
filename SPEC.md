@@ -140,11 +140,12 @@ This document defines the exact mapping from raw source data to GTFS output file
 | GTFS Field | Value |
 |---|---|
 | `feed_publisher_name` | `SORETRAS GTFS Project` |
-| `feed_publisher_url` | `https://github.com/khammami/soretras-gtfs` |
+| `feed_publisher_url` | `https://khammami.github.io/soretras-gtfs/` |
 | `feed_lang` | `fr` |
 | `feed_start_date` | `20260101` |
 | `feed_end_date` | `20261231` |
 | `feed_version` | `1.0.0` |
+| `feed_contact_url` | `https://github.com/khammami/soretras-gtfs/issues` |
 
 ---
 
@@ -156,3 +157,18 @@ This document defines the exact mapping from raw source data to GTFS output file
 4. **Empty `retour_heure_aller`**: No return trip generated for that schedule entry.
 5. **Coordinate validation**: Stops with lat/lon outside Sfax bounding box [34.0–35.5, 9.5–11.5] are excluded from matching (likely data errors).
 6. **Multiple infrastructure entries per stop name**: If multiple GPS entries match the same station master stop, use the first match.
+7. **Source data corruption (File E)**: Two rows had fields corrupted by an erroneous find-and-replace in the GIS Cloud source system. "Rabeba5" (feature 268) had `Station_TGM` injected into lon, lat, photo URLs, and `Type de la station`. "Club karim" (feature 317) had `Station_Metro` injected into photo URLs and `Type de la station`. Both have been cleaned; Rabeba5 coordinates are approximate.
+8. **Coordinate outlier — "20-mars" (feature 5)**: Recorded at lat=36.82, lon=10.19 (near Tunis), far outside the Sfax region. Excluded by the bounding-box filter.
+
+---
+
+## Implementation Status
+
+The current `main.py` pipeline implements a **stops-only** feed:
+- Loads File E (stop infrastructure)
+- Filters to valid `Arret_Bus` stops within the Sfax bounding box
+- Generates `agency.txt`, `stops.txt`, `feed_info.txt`
+- Packages into `output/soretras-gtfs.zip`
+- Generates `output/stops.geojson` and station map
+
+The full pipeline (routes, trips, stop_times, calendar, and fuzzy stop matching via the station master) is implemented in `build_gtfs.py` and `match_stops.py` but **not yet wired into `main.py`**.

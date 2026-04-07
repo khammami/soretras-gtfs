@@ -16,15 +16,19 @@ The raw data in `data-raw/` was collected from SORETRAS operational datasets and
 
 ## GTFS Output
 
-The pipeline generates the following GTFS files packaged as `output/soretras-gtfs.zip`:
+The pipeline currently generates a **stops-only** GTFS feed packaged as `output/soretras-gtfs.zip`:
 
 - `agency.txt` — SORETRAS agency information
-- `stops.txt` — Bus stops with names and GPS coordinates
-- `routes.txt` — Bus routes with French and Arabic names
-- `trips.txt` — Individual trips (outbound and return)
-- `stop_times.txt` — Arrival/departure times at each stop per trip
-- `calendar.txt` — Service patterns (day-of-week schedules)
+- `stops.txt` — Bus stops with names and GPS coordinates (from infrastructure survey)
 - `feed_info.txt` — Feed metadata
+
+It also generates `output/stops.geojson` and a Leaflet map (`output/index.html`) for visual inspection.
+
+### Not yet generated
+
+The following GTFS files have mapping logic implemented in `build_gtfs.py` but are **not wired into the current pipeline** (`main.py`):
+
+`routes.txt`, `trips.txt`, `stop_times.txt`, `calendar.txt`
 
 ### Not included (no source data)
 
@@ -52,11 +56,11 @@ python -m src.main
 ```
 
 This will:
-1. Load and normalize all raw CSV files
-2. Fuzzy-match stop names to GPS coordinates
-3. Generate all GTFS files
+1. Load the stop infrastructure survey (GPS coordinates)
+2. Filter to valid bus stops within the Sfax region
+3. Generate `agency.txt`, `stops.txt`, and `feed_info.txt`
 4. Package them into `output/soretras-gtfs.zip`
-5. Write a stop matching report to `reports/stop_match_report.csv`
+5. Generate `output/stops.geojson` and a station map
 
 ### Validate the feed (optional)
 
@@ -95,9 +99,10 @@ soretras-gtfs/
 
 ## Known Limitations
 
-- **Incomplete GPS coverage**: Not all stops from the station master have GPS coordinates in the infrastructure survey. Unmatched stops are assigned a placeholder at Sfax city center (34.7406, 10.7603) and flagged in the match report.
-- **Coordinate outliers**: Some stops in the infrastructure data have coordinates far from Sfax — these are flagged and excluded from matching.
-- **Return trips**: Return trips are only generated when `retour_heure_aller` is populated in the schedule data. Routes without explicit return times have outbound-only trips.
+- **Stops-only feed**: The current pipeline generates only stop data. Route, trip, stop-time, and calendar generation code exists in `build_gtfs.py` but is not yet integrated into `main.py`.
+- **Coordinate outliers**: Some stops in the infrastructure data have coordinates far from Sfax (e.g., "20-mars" recorded near Tunis) — these are excluded by the Sfax bounding-box filter.
+- **Source data corruption**: Two rows in the infrastructure survey had corrupted fields from a find-and-replace accident ("Station_TGM"/"Station_Metro" injected into coordinates, URLs, and type fields). These have been cleaned, but the "Rabeba5" stop coordinates are approximate.
+- **Non-SORETRAS stops**: The infrastructure file contains ~122 rows from other transport operators (inter-city stations). These are included in the data but do not affect the SORETRAS-specific pipeline.
 - **No fare data**: Fare information is not available in the source data.
 - **No route shapes**: GPS traces for route paths are not available.
 
