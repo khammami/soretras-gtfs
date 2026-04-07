@@ -11,10 +11,15 @@ def build_feed_info():
     return pd.DataFrame([FEED_INFO])
 
 
+def _normalize_name(s):
+    """Title case and collapse multiple spaces."""
+    return " ".join(s.strip().title().split())
+
+
 def build_stops(stations_with_coords):
     df = pd.DataFrame({
         "stop_id": stations_with_coords["cod_station"],
-        "stop_name": stations_with_coords["station_fr"].fillna("").str.strip().str.title(),
+        "stop_name": stations_with_coords["station_fr"].fillna("").apply(_normalize_name),
         "stop_desc": stations_with_coords["delstation"].fillna(""),
         "stop_lat": stations_with_coords["stop_lat"],
         "stop_lon": stations_with_coords["stop_lon"],
@@ -30,10 +35,12 @@ def build_routes(routes_df):
         "route_id": routes_df["denumli"],
         "agency_id": AGENCY["agency_id"],
         "route_short_name": routes_df["denumli"],
-        "route_long_name": routes_df["denomli_fr"].fillna("").str.strip().str.title(),
+        "route_long_name": routes_df["denomli_fr"].fillna("").apply(_normalize_name),
         "route_desc": routes_df["denomli_ar"].fillna(""),
         "route_type": ROUTE_TYPE_BUS,
     })
+    # Deduplicate routes by route_id (keep first occurrence)
+    df = df.drop_duplicates(subset=["route_id"], keep="first")
     return df
 
 
@@ -84,7 +91,7 @@ def _seconds_to_gtfs_time(s):
 def build_trips_and_stop_times(schedule_df, route_stops_df, routes_df):
     # Build route headsign lookup
     headsign_lookup = dict(
-        zip(routes_df["denumli"], routes_df["denomli_fr"].fillna("").str.strip().str.title())
+        zip(routes_df["denumli"], routes_df["denomli_fr"].fillna("").apply(_normalize_name))
     )
 
     # Build route stop sequences: route_id -> list of (cod_station, duree_mn) ordered by DENUMAR
@@ -154,7 +161,7 @@ def build_trips_and_stop_times(schedule_df, route_stops_df, routes_df):
                 trip_id_ret = f"{base_ret_id}_{seen_trip_ids[base_ret_id]}"
             else:
                 trip_id_ret = base_ret_id
-            first_stop_name = stop_seq[0][2].strip().title() if stop_seq else headsign
+            first_stop_name = _normalize_name(stop_seq[0][2]) if stop_seq else headsign
             trips_rows.append({
                 "route_id": route_id,
                 "service_id": service_id,

@@ -31,6 +31,7 @@ FEED_INFO = {
     "feed_start_date": "20260101",
     "feed_end_date": "20261231",
     "feed_version": "1.0.0",
+    "feed_contact_url": "https://github.com/khammami/soretras-gtfs/issues",
 }
 
 # GTFS constants
